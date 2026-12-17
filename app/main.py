@@ -7,12 +7,19 @@ from app.core.config import settings
 from app.db.base import Base
 from app.db.session import engine
 from app.models import endpoint as _endpoint_models  # noqa: F401
+from app.services.scheduler import EndpointMonitorWorker
+
+worker = EndpointMonitorWorker(poll_interval_seconds=5.0)
 
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     Base.metadata.create_all(bind=engine)
-    yield
+    worker.start()
+    try:
+        yield
+    finally:
+        worker.stop()
 
 
 app = FastAPI(
