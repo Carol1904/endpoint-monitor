@@ -1,6 +1,6 @@
-from datetime import datetime
+from datetime import datetime, timezone
 
-from sqlalchemy import select
+from sqlalchemy import desc, select
 from sqlalchemy.orm import Session
 
 from app.models.endpoint import CheckResult, Endpoint, Incident
@@ -25,20 +25,18 @@ class EndpointRepository:
         skip: int = 0,
         limit: int = 100,
     ) -> list[Endpoint]:
-        stmt = select(Endpoint).order_by(Endpoint.id.asc())
+        stmt = select(Endpoint)
         if is_active is not None:
             stmt = stmt.where(Endpoint.is_active == is_active)
-        stmt = stmt.offset(skip).limit(limit)
+        stmt = stmt.order_by(Endpoint.id.asc()).offset(skip).limit(limit)
         return list(self.db.scalars(stmt).all())
 
-    def get_endpoint_by_id(self, endpoint_id: int) -> Endpoint | None:
+    def get_endpoint(self, endpoint_id: int) -> Endpoint | None:
         return self.db.get(Endpoint, endpoint_id)
 
-    def update_endpoint(
-        self, endpoint: Endpoint, payload: EndpointUpdate
-    ) -> Endpoint:
-        update_data = payload.model_dump(exclude_unset=True)
-        for field, value in update_data.items():
+    def update_endpoint(self, endpoint: Endpoint, payload: EndpointUpdate) -> Endpoint:
+        data = payload.model_dump(exclude_unset=True)
+        for field, value in data.items():
             setattr(endpoint, field, value)
         self.db.add(endpoint)
         self.db.commit()
@@ -49,7 +47,7 @@ class EndpointRepository:
         self.db.delete(endpoint)
         self.db.commit()
 
-    def create_check_result(
+    def create_check(
         self,
         *,
         endpoint_id: int,
@@ -70,7 +68,7 @@ class EndpointRepository:
         self.db.refresh(check)
         return check
 
-    def list_check_results(
+    def list_checks(
         self,
         endpoint_id: int,
         *,
@@ -78,14 +76,14 @@ class EndpointRepository:
         skip: int = 0,
         limit: int = 100,
     ) -> list[CheckResult]:
-        stmt = (
-            select(CheckResult)
-            .where(CheckResult.endpoint_id == endpoint_id)
-            .order_by(CheckResult.checked_at.desc(), CheckResult.id.desc())
-        )
+        stmt = select(CheckResult).where(CheckResult.endpoint_id == endpoint_id)
         if is_success is not None:
             stmt = stmt.where(CheckResult.is_success == is_success)
-        stmt = stmt.offset(skip).limit(limit)
+        stmt = (
+            stmt.order_by(desc(CheckResult.checked_at), desc(CheckResult.id))
+            .offset(skip)
+            .limit(limit)
+        )
         return list(self.db.scalars(stmt).all())
 
     def get_open_incident(self, endpoint_id: int) -> Incident | None:
@@ -95,11 +93,12 @@ class EndpointRepository:
                 Incident.endpoint_id == endpoint_id,
                 Incident.status == "open",
             )
-            .order_by(Incident.started_at.desc(), Incident.id.desc())
+            .order_by(desc(Incident.started_at), desc(Incident.id))
+            .limit(1)
         )
         return self.db.scalars(stmt).first()
 
-    def create_incident(self, *, endpoint_id: int, reason: str | None) -> Incident:
+    def create_incident(self, *, endpoint_id: int, reason: str) -> Incident:
         incident = Incident(
             endpoint_id=endpoint_id,
             status="open",
@@ -110,11 +109,9 @@ class EndpointRepository:
         self.db.refresh(incident)
         return incident
 
-    def resolve_incident(
-        self, incident: Incident, *, resolved_at: datetime
-    ) -> Incident:
+    def resolve_incident(self, incident: Incident) -> Incident:
         incident.status = "resolved"
-        incident.resolved_at = resolved_at
+        incident.resolved_at = datetime.now(timezone.utc)
         self.db.add(incident)
         self.db.commit()
         self.db.refresh(incident)
@@ -128,12 +125,12 @@ class EndpointRepository:
         skip: int = 0,
         limit: int = 100,
     ) -> list[Incident]:
-        stmt = (
-            select(Incident)
-            .where(Incident.endpoint_id == endpoint_id)
-            .order_by(Incident.started_at.desc(), Incident.id.desc())
-        )
+        stmt = select(Incident).where(Incident.endpoint_id == endpoint_id)
         if status is not None:
             stmt = stmt.where(Incident.status == status)
-        stmt = stmt.offset(skip).limit(limit)
+        stmt = (
+            stmt.order_by(desc(Incident.started_at), desc(Incident.id))
+            .offset(skip)
+            .limit(limit)
+        )
         return list(self.db.scalars(stmt).all())

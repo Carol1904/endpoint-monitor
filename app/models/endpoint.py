@@ -21,6 +21,7 @@ class Endpoint(Base):
     timeout_seconds: Mapped[float] = mapped_column(Float, default=5.0, nullable=False)
     interval_seconds: Mapped[int] = mapped_column(Integer, default=60, nullable=False)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    webhook_url: Mapped[str | None] = mapped_column(String(500), nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=utc_now, nullable=False
     )
