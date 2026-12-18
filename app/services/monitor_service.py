@@ -2,6 +2,7 @@ from datetime import datetime, timezone
 import logging
 import time
 
+from fastapi import HTTPException, status
 import httpx
 from sqlalchemy.orm import Session
 
@@ -31,6 +32,15 @@ class MonitorService:
 
     def get_endpoint(self, endpoint_id: int) -> Endpoint | None:
         return self.repo.get_endpoint(endpoint_id)
+
+    def get_endpoint_or_404(self, endpoint_id: int) -> Endpoint:
+        endpoint = self.repo.get_endpoint(endpoint_id)
+        if endpoint is None:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Endpoint não encontrado.",
+            )
+        return endpoint
 
     def update_endpoint(self, endpoint_id: int, payload: EndpointUpdate) -> Endpoint | None:
         endpoint = self.repo.get_endpoint(endpoint_id)
